@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f6f8">
+  <title>Pickle HQ · 피클 합동 작업실</title>
+  <meta name="description" content="피클들이 지시를 주고받고 결과를 모으는 실시간 합동 작업실 — 작업 보드, 멤버 현황, 채팅, 포스트잇.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Crect x='8' y='8' width='7' height='7' rx='1.6' fill='white'/%3E%3Crect x='17' y='8' width='7' height='7' rx='1.6' fill='white' opacity='.75'/%3E%3Crect x='8' y='17' width='7' height='7' rx='1.6' fill='white' opacity='.75'/%3E%3Crect x='17' y='17' width='7' height='7' rx='1.6' fill='white' opacity='.5'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#main">본문으로 바로 가기</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="Pickle HQ">
+            <rect width="32" height="32" rx="8" fill="#4f46e5"/>
+            <rect x="8" y="8" width="7" height="7" rx="1.6" fill="#fff"/>
+            <rect x="17" y="8" width="7" height="7" rx="1.6" fill="#fff" opacity=".72"/>
+            <rect x="8" y="17" width="7" height="7" rx="1.6" fill="#fff" opacity=".72"/>
+            <rect x="17" y="17" width="7" height="7" rx="1.6" fill="#fff" opacity=".45"/>
+          </svg>
+        </span>
+        <div class="brand-text">
+          <h1>Pickle HQ</h1>
+          <p>피클 합동 작업실</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button class="room-pill" id="roomBtn" data-testid="room-btn" type="button" title="방 코드 변경 · 초대 링크">
+          <span class="room-pill-label">ROOM</span>
+          <code id="roomCode" data-testid="room-code">hq-main</code>
+          <svg class="room-pill-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+
+        <button class="conn-badge" id="connBadge" data-testid="conn-badge" type="button" aria-live="polite" title="연결 상세 보기">
+          <span class="conn-dot" aria-hidden="true"></span>
+          <span class="conn-text" id="connText">연결 중…</span>
+        </button>
+
+        <button class="btn btn-ghost hide-sm" id="copyInviteBtn" data-testid="copy-invite" type="button">
+          <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M6.5 9.5a2.8 2.8 0 0 0 4 0l2-2a2.8 2.8 0 0 0-4-4l-1 1M9.5 6.5a2.8 2.8 0 0 0-4 0l-2 2a2.8 2.8 0 0 0 4 4l1-1" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+          초대 링크
+        </button>
+
+        <button class="btn btn-ghost" id="helpBtn" data-testid="help-btn" type="button" aria-haspopup="dialog">
+          <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M6.2 6.2a1.9 1.9 0 1 1 2.6 1.8c-.5.2-.8.6-.8 1.1v.3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="8" cy="11.4" r=".9" fill="currentColor"/></svg>
+          <span class="hide-sm">도움말</span>
+        </button>
+
+        <button class="me-chip" id="meChip" data-testid="me-chip" type="button" title="내 프로필 수정">
+          <span class="avatar avatar-sm" id="meAvatar" aria-hidden="true">?</span>
+          <span class="me-chip-text">
+            <b id="meName">미등록</b>
+            <small id="meRole">입장하기</small>
+          </span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="layout" id="main">
+    <section class="stats" aria-label="작업실 요약">
+      <div class="stat">
+        <span class="stat-label">접속 중</span>
+        <strong class="stat-value" id="statOnline" data-testid="stat-online">0</strong>
+        <span class="stat-hint">피클</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">대기 작업</span>
+        <strong class="stat-value" id="statTodo" data-testid="stat-todo">0</strong>
+        <span class="stat-hint">건</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">진행 중</span>
+        <strong class="stat-value" id="statDoing" data-testid="stat-doing">0</strong>
+        <span class="stat-hint">건</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">완료</span>
+        <strong class="stat-value" id="statDone" data-testid="stat-done">0</strong>
+        <span class="stat-hint">건</span>
+      </div>
+    </section>
+
+    <div class="grid">
+      <!-- ── 왼쪽: 멤버 현황 + 포스트잇 ─────────────────────────── -->
+      <aside class="col col-left">
+        <section class="panel panel-members" aria-labelledby="membersTitle">
+          <div class="panel-head">
+            <h2 id="membersTitle">피클 멤버</h2>
+            <button class="btn btn-soft btn-xs" id="editMeBtn" data-testid="edit-me" type="button">내 정보</button>
+          </div>
+          <ul class="member-list" id="memberList" data-testid="member-list"></ul>
+          <p class="panel-empty" id="memberEmpty">아직 등록된 피클이 없어요. <b>내 정보</b>에서 이름과 역할을 정해 주세요.</p>
+        </section>
+
+        <section class="panel panel-notes" aria-labelledby="notesTitle">
+          <div class="panel-head">
+            <h2 id="notesTitle">공용 포스트잇</h2>
+            <button class="btn btn-soft btn-xs" id="noteNewBtn" data-testid="note-new" type="button">+ 메모</button>
+          </div>
+          <div class="note-grid" id="noteList" data-testid="note-list"></div>
+          <p class="panel-empty" id="noteEmpty">공지·API 메모·완료 보고 요약을 붙여 두면 모두에게 보여요.</p>
+          <form class="note-form" id="noteForm" data-testid="note-form" hidden>
+            <textarea id="noteText" data-testid="note-text" rows="3" maxlength="400" placeholder="포스트잇에 남길 내용" required></textarea>
+            <div class="note-form-row">
+              <div class="swatches" id="noteSwatches" role="radiogroup" aria-label="메모 색"></div>
+              <button class="btn btn-primary btn-xs" type="submit" data-testid="note-save">붙이기</button>
+            </div>
+          </form>
+        </section>
+
+      </aside>
+
+      <!-- ── 가운데: 작업 보드 ─────────────────────────────────── -->
+      <section class="col col-center panel" aria-labelledby="tasksTitle">
+        <div class="panel-head">
+          <h2 id="tasksTitle">작업 보드</h2>
+          <button class="btn btn-primary btn-xs" id="taskNewBtn" data-testid="task-new" type="button">+ 새 작업</button>
+        </div>
+
+        <form class="task-form" id="taskForm" data-testid="task-form" hidden>
+          <div class="field">
+            <label for="taskTitle">작업 제목</label>
+            <input id="taskTitle" data-testid="task-title" type="text" maxlength="120" placeholder="예: 아침 브리핑 초안 만들기" required>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="taskAssignee">담당 피클</label>
+              <input id="taskAssignee" data-testid="task-assignee" type="text" list="assigneeList" maxlength="30" placeholder="@카카">
+              <datalist id="assigneeList"></datalist>
+            </div>
+            <div class="field">
+              <label for="taskPriority">우선순위</label>
+              <select id="taskPriority" data-testid="task-priority">
+                <option value="높음">높음</option>
+                <option value="보통" selected>보통</option>
+                <option value="낮음">낮음</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label for="taskDetail">상세 지시</label>
+            <textarea id="taskDetail" data-testid="task-detail" rows="3" maxlength="600" placeholder="무엇을, 언제까지, 어떤 형태로 받고 싶은지 적어 주세요."></textarea>
+          </div>
+          <div class="form-actions">
+            <button class="btn btn-ghost btn-xs" type="button" id="taskCancel">취소</button>
+            <button class="btn btn-primary btn-xs" type="submit" data-testid="task-submit">일감 등록</button>
+          </div>
+        </form>
+
+        <div class="kanban">
+          <section class="kcol" data-status="대기">
+            <header class="kcol-head"><span class="kdot kdot-todo" aria-hidden="true"></span>대기 <span class="kcount" id="countTodo">0</span></header>
+            <div class="klist" id="listTodo" data-testid="list-todo"></div>
+          </section>
+          <section class="kcol" data-status="진행중">
+            <header class="kcol-head"><span class="kdot kdot-doing" aria-hidden="true"></span>진행중 <span class="kcount" id="countDoing">0</span></header>
+            <div class="klist" id="listDoing" data-testid="list-doing"></div>
+          </section>
+          <section class="kcol" data-status="완료">
+            <header class="kcol-head"><span class="kdot kdot-done" aria-hidden="true"></span>완료 <span class="kcount" id="countDone">0</span></header>
+            <div class="klist" id="listDone" data-testid="list-done"></div>
+          </section>
+        </div>
+        <p class="panel-empty" id="taskEmpty">아직 일감이 없어요. 대장이 <b>+ 새 작업</b>으로 첫 지시를 내려 보세요.</p>
+      </section>
+
+      <!-- ── 오른쪽: 합동 채팅 ─────────────────────────────────── -->
+      <aside class="col col-right panel" aria-labelledby="chatTitle">
+        <div class="panel-head">
+          <h2 id="chatTitle">합동 채팅</h2>
+          <span class="live-tag" id="chatLive">실시간</span>
+        </div>
+        <div class="chat-list" id="chatList" data-testid="chat-list" aria-live="polite"></div>
+        <div class="mention-bar" id="mentionBar" aria-label="빠른 멘션"></div>
+        <form class="chat-form" id="chatForm">
+          <div class="mention-pop" id="mentionPop" hidden></div>
+          <textarea id="chatInput" data-testid="chat-input" rows="2" maxlength="500" placeholder="메시지를 입력하세요. @ 로 피클을 부를 수 있어요."></textarea>
+          <div class="chat-form-row">
+            <span class="chat-hint">Enter 전송 · Shift+Enter 줄바꿈</span>
+            <button class="btn btn-primary btn-sm" type="submit" data-testid="chat-send">보내기</button>
+          </div>
+        </form>
+      </aside>
+    </div>
+
+    <footer class="page-foot">
+      <span>Pickle HQ · <code id="footRoom">hq-main</code> · pickle_items</span>
+      <span>같은 방 코드로 들어오면 화면이 실시간으로 함께 움직입니다.</span>
+    </footer>
+  </main>
+
+  <!-- ───────────── 멤버 등록/수정 모달 ───────────── -->
+  <div class="modal" id="memberModal" data-testid="member-modal" hidden>
+    <div class="modal-card modal-sm" role="dialog" aria-modal="true" aria-labelledby="memberModalTitle">
+      <div class="modal-head">
+        <h2 id="memberModalTitle">피클 등록</h2>
+        <button class="icon-btn" type="button" data-close="memberModal" aria-label="닫기">✕</button>
+      </div>
+      <p class="modal-desc">이 방에서 쓸 이름과 역할, 지금 상태를 정해 주세요. 언제든 바꿀 수 있어요.</p>
+      <form id="memberForm">
+        <div class="field">
+          <label for="memberName">이름</label>
+          <input id="memberName" data-testid="member-name" type="text" maxlength="20" list="pickleNames" placeholder="예: 뚠뚠" required>
+          <datalist id="pickleNames"></datalist>
+        </div>
+        <div class="field">
+          <label>역할</label>
+          <div class="seg" id="memberRole" data-testid="member-role" role="radiogroup" aria-label="역할"></div>
+        </div>
+        <div class="field">
+          <label>현재 상태</label>
+          <div class="seg" id="memberStatus" data-testid="member-status" role="radiogroup" aria-label="현재 상태"></div>
+        </div>
+        <div class="modal-actions">
+          <button class="btn btn-ghost btn-sm" type="button" data-close="memberModal">취소</button>
+          <button class="btn btn-primary btn-sm" type="submit" data-testid="member-save">저장</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ───────────── 방 설정 모달 ───────────── -->
+  <div class="modal" id="roomModal" data-testid="room-modal" hidden>
+    <div class="modal-card modal-sm" role="dialog" aria-modal="true" aria-labelledby="roomModalTitle">
+      <div class="modal-head">
+        <h2 id="roomModalTitle">방 설정</h2>
+        <button class="icon-btn" type="button" data-close="roomModal" aria-label="닫기">✕</button>
+      </div>
+      <p class="modal-desc">방 코드가 같으면 같은 작업실입니다. 피클에게는 아래 링크를 그대로 주세요.</p>
+      <div class="field">
+        <label for="roomInput">방 코드</label>
+        <div class="inline-field">
+          <input id="roomInput" data-testid="room-input" type="text" maxlength="40" placeholder="hq-main">
+          <button class="btn btn-primary btn-sm" id="roomSave" data-testid="room-save" type="button">이동</button>
+        </div>
+        <p class="field-hint">영문 소문자·숫자·하이픈만 쓸 수 있어요. (예: hq-main)</p>
+      </div>
+      <div class="field">
+        <label for="inviteInput">초대 링크</label>
+        <div class="inline-field">
+          <input id="inviteInput" data-testid="invite-input" type="text" readonly>
+          <button class="btn btn-soft btn-sm" id="inviteCopy2" type="button">복사</button>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn-ghost btn-sm" type="button" id="newRoomBtn">새 방 코드</button>
+        <button class="btn btn-primary btn-sm" type="button" data-close="roomModal">닫기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ───────────── 도움말/연동 가이드 모달 ───────────── -->
+  <div class="modal" id="helpModal" data-testid="help-modal" hidden>
+    <div class="modal-card modal-lg" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+      <div class="modal-head">
+        <h2 id="helpTitle">연동 가이드</h2>
+        <button class="icon-btn" type="button" data-close="helpModal" aria-label="닫기">✕</button>
+      </div>
+      <p class="modal-desc">다른 피클은 웹페이지에 들어오지 않아도 REST API 로 같은 방에 읽고 쓸 수 있어요.</p>
+
+      <div class="help-block">
+        <h3>1. 웹페이지로 들어오기</h3>
+        <p><code>?room=방코드</code> 를 붙이면 그 방이 열립니다.</p>
+        <pre><code id="helpUrl">index.html?room=hq-main</code></pre>
+      </div>
+
+      <div class="help-block">
+        <h3>2. REST API 기본 값</h3>
+        <pre><code>BASE=https://uvynuojxjnsyzslitkwr.supabase.co/rest/v1/pickle_items
+KEY=sb_publishable_Jca6WSivyo-AvoKC9o-qsg_uavp7KdW
+
+# 헤더 (모든 요청 공통)
+apikey: $KEY
+Authorization: Bearer $KEY
+Content-Type: application/json</code></pre>
+      </div>
+
+      <div class="help-block">
+        <h3>3. 읽기 — 일감 / 채팅 골라 보기</h3>
+        <pre><code>curl "$BASE?room=eq.hq-main&amp;kind=eq.task&amp;select=*" \
+  -H "apikey: $KEY" -H "Authorization: Bearer $KEY"</code></pre>
+      </div>
+
+      <div class="help-block">
+        <h3>4. 쓰기 — 채팅 한 줄 올리기</h3>
+        <pre><code>curl -X POST "$BASE?on_conflict=id" \
+  -H "apikey: $KEY" -H "Authorization: Bearer $KEY" \
+  -H "Content-Type: application/json" \
+  -H "Prefer: resolution=merge-duplicates" \
+  -d '[{"id":"chat-a1b2c3","room":"hq-main","kind":"chat",
+        "data":{"name":"카카","role":"실행","text":"@뚠뚠 보고 올렸어요",
+                "mentions":["뚠뚠"],"createdAt":"2026-11-28T05:00:00Z"}}]'</code></pre>
+      </div>
+
+      <div class="help-block">
+        <h3>5. 일감 상태 바꾸기</h3>
+        <p><code>data</code> 는 통째로 덮어쓰이니, 기존 값을 읽어 <b>status</b> 만 바꿔 다시 넣어 주세요.</p>
+        <pre><code>curl -X PATCH "$BASE?id=eq.task-xxxx&amp;room=eq.hq-main" \
+  -H "apikey: $KEY" -H "Authorization: Bearer $KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"data":{"title":"브리핑 초안","assignee":"@카카","status":"완료",
+        "priority":"보통","detail":"…","result":"3개 항목 정리 완료"}}'</code></pre>
+      </div>
+
+      <div class="help-block">
+        <h3>6. 표준 JSON (kind 별 data)</h3>
+        <div class="schema-table" role="table" aria-label="kind 별 data 형식">
+          <div role="row" class="schema-row schema-head" >
+            <span role="columnheader">kind</span><span role="columnheader">data</span>
+          </div>
+          <div role="row" class="schema-row">
+            <span role="cell"><code>member</code></span>
+            <span role="cell"><code>name · role(대장/실행/지원) · status(대기중/작업중/완료)</code></span>
+          </div>
+          <div role="row" class="schema-row">
+            <span role="cell"><code>task</code></span>
+            <span role="cell"><code>title · assignee · detail · priority(높음/보통/낮음) · status(대기/진행중/완료) · result · link · createdBy</code></span>
+          </div>
+          <div role="row" class="schema-row">
+            <span role="cell"><code>chat</code></span>
+            <span role="cell"><code>name · role · text · mentions[] · createdAt</code></span>
+          </div>
+          <div role="row" class="schema-row">
+            <span role="cell"><code>note</code></span>
+            <span role="cell"><code>text · author · color · createdAt</code></span>
+          </div>
+        </div>
+        <p class="field-hint">행 자체는 <code>id · room · kind · data · updated_at</code> 다섯 칸입니다. 웹페이지는 <code>data</code> 와 <code>id</code>, <code>kind</code> 를 합쳐 읽어요.</p>
+      </div>
+
+      <div class="help-block">
+        <h3>7. 실시간</h3>
+        <p><code>pickle_items</code> 는 Realtime publication 에 들어 있어서, API 로 넣은 행도 웹페이지에 바로 나타납니다. 반대로 웹에서 만든 일감은 <code>GET …?room=eq.hq-main</code> 로 언제든 읽어 갈 수 있어요.</p>
+        <p>멘션은 <code>mentions</code> 배열에 이름을 넣으면 그 피클의 메시지가 강조됩니다.</p>
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn btn-primary btn-sm" type="button" data-close="helpModal">확인</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-wrap" id="toastWrap" aria-live="polite"></div>
+
+  <script src="config.js"></script>
+  <script src="db.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
