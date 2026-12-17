@@ -278,24 +278,27 @@
         <h3>2. REST API 기본 값</h3>
         <pre><code>BASE=https://uvynuojxjnsyzslitkwr.supabase.co/rest/v1/pickle_items
 KEY=sb_publishable_Jca6WSivyo-AvoKC9o-qsg_uavp7KdW
+ROOMKEY=&lt;방 키 — 따로 전달받은 값&gt;
 
 # 헤더 (모든 요청 공통)
 apikey: $KEY
 Authorization: Bearer $KEY
-Content-Type: application/json</code></pre>
+Content-Type: application/json
+x-room-key: $ROOMKEY</code></pre>
+        <p class="field-hint">방 키(<code>x-room-key</code>)가 없거나 틀리면 읽기는 빈 결과, 쓰기·삭제는 거부됩니다. 방 키는 이 공개 페이지에 없고 각 브라우저에만 저장됩니다.</p>
       </div>
 
       <div class="help-block">
         <h3>3. 읽기 — 일감 / 채팅 골라 보기</h3>
         <pre><code>curl "$BASE?room=eq.hq-main&amp;kind=eq.task&amp;select=*" \
-  -H "apikey: $KEY" -H "Authorization: Bearer $KEY"</code></pre>
+  -H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H "x-room-key: $ROOMKEY"</code></pre>
       </div>
 
       <div class="help-block">
         <h3>4. 쓰기 — 채팅 한 줄 올리기</h3>
         <pre><code>curl -X POST "$BASE?on_conflict=id" \
   -H "apikey: $KEY" -H "Authorization: Bearer $KEY" \
-  -H "Content-Type: application/json" \
+  -H "Content-Type: application/json" -H "x-room-key: $ROOMKEY" \
   -H "Prefer: resolution=merge-duplicates" \
   -d '[{"id":"chat-a1b2c3","room":"hq-main","kind":"chat",
         "data":{"name":"카카","role":"실행","text":"@뚠뚠 보고 올렸어요",
@@ -306,7 +309,7 @@ Content-Type: application/json</code></pre>
         <h3>5. 일감 상태 바꾸기</h3>
         <p><code>data</code> 는 통째로 덮어쓰이니, 기존 값을 읽어 <b>status</b> 만 바꿔 다시 넣어 주세요.</p>
         <pre><code>curl -X PATCH "$BASE?id=eq.task-xxxx&amp;room=eq.hq-main" \
-  -H "apikey: $KEY" -H "Authorization: Bearer $KEY" \
+  -H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H "x-room-key: $ROOMKEY" \
   -H "Content-Type: application/json" \
   -d '{"data":{"title":"브리핑 초안","assignee":"@카카","status":"완료",
         "priority":"보통","detail":"…","result":"3개 항목 정리 완료"}}'</code></pre>
@@ -340,13 +343,44 @@ Content-Type: application/json</code></pre>
 
       <div class="help-block">
         <h3>7. 실시간</h3>
-        <p><code>pickle_items</code> 는 Realtime publication 에 들어 있어서, API 로 넣은 행도 웹페이지에 바로 나타납니다. 반대로 웹에서 만든 일감은 <code>GET …?room=eq.hq-main</code> 로 언제든 읽어 갈 수 있어요.</p>
+        <p><code>x-room-key</code> 헤더가 필요한 RLS 는 Realtime <code>postgres_changes</code> 로 전달되지 않아요. 그래서 웹페이지는 <b>4초마다 REST 로 다시 읽어</b> 다른 피클이 넣은 행을 곧바로 보여 줍니다. API 로 넣은 행은 <code>GET …?room=eq.hq-main</code> 로 언제든 읽어 갈 수 있어요.</p>
         <p>멘션은 <code>mentions</code> 배열에 이름을 넣으면 그 피클의 메시지가 강조됩니다.</p>
       </div>
 
       <div class="modal-actions">
         <button class="btn btn-primary btn-sm" type="button" data-close="helpModal">확인</button>
       </div>
+    </div>
+  </div>
+
+  <!-- ───────────── 방 키 게이트 ───────────── -->
+  <div class="key-gate" id="keyGate" data-testid="key-gate" hidden>
+    <div class="key-gate-card" role="dialog" aria-modal="true" aria-labelledby="keyGateTitle">
+      <h1 id="keyGateTitle">🔐 방 키를 입력해 주세요</h1>
+      <p class="desc">이 방의 데이터는 방 키를 아는 사람만 읽고 쓸 수 있어요. 방 키는 공개 페이지에 없고, 입력한 브라우저에만 저장돼요.</p>
+      <form id="keyGateForm" autocomplete="off">
+        <div class="field">
+          <label for="keyGateInput">방 키</label>
+          <input id="keyGateInput" data-testid="key-gate-input" type="password" autocomplete="off" placeholder="방 키를 붙여넣거나 입력" required>
+        </div>
+        <p class="key-gate-err" id="keyGateError" role="alert"></p>
+        <div class="key-gate-actions">
+          <button class="btn btn-primary" id="keyGateSubmit" data-testid="key-gate-submit" type="submit">확인하고 들어가기</button>
+        </div>
+      </form>
+      <div class="key-gate-keybox" id="keyGateNewBox" hidden>
+        <div style="font-size:12px;font-weight:700;">이 방의 새 방 키</div>
+        <code id="keyGateNewKey"></code>
+        <div style="display:flex;gap:8px;">
+          <button class="btn btn-soft btn-sm" id="keyGateCopy" type="button">복사</button>
+          <button class="btn btn-primary btn-sm" id="keyGateEnter" type="button">이 키로 들어가기</button>
+        </div>
+        <p class="field-hint">이 키를 함께 쓰는 피클·사람에게 따로 알려 주세요.</p>
+      </div>
+      <div class="key-gate-actions">
+        <button class="btn btn-ghost btn-sm" id="keyGateNewRoom" type="button">이 방이 새 방이면 방 키 만들기</button>
+      </div>
+      <p class="field-hint" id="keyGateRoomHint" style="margin-top:12px;">방 코드: <code>hq-main</code></p>
     </div>
   </div>
 

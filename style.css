@@ -588,3 +588,25 @@ code {
   .chat-list { flex: 1 1 auto; height: auto; min-height: 90px; }
   .page-foot { flex: none; margin-top: 10px; padding-top: 8px; }
 }
+
+/* ─────────────────────────── 방 키 게이트 ─────────────────────────── */
+.key-gate {
+  position: fixed; inset: 0; z-index: 80;
+  background: linear-gradient(160deg, #eef2ff 0%, #f5f6f8 55%, #ecfdf5 100%);
+  display: flex; align-items: center; justify-content: center; padding: 20px;
+}
+.key-gate[hidden] { display: none; }
+.key-gate-card {
+  width: 100%; max-width: 420px; background: #fff; border-radius: 18px;
+  box-shadow: var(--shadow-lg); padding: 24px;
+}
+.key-gate-card h1 { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 6px; }
+.key-gate-card .desc { font-size: 13px; color: var(--muted); line-height: 1.6; margin-bottom: 16px; }
+.key-gate-err { color: var(--red); font-size: 12px; margin-top: 8px; min-height: 16px; }
+.key-gate-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.key-gate-actions .btn { flex: 1; justify-content: center; }
+.key-gate-keybox {
+  margin-top: 14px; padding: 12px; border-radius: 10px;
+  background: var(--accent-soft); display: flex; flex-direction: column; gap: 8px;
+}
+.key-gate-keybox code { display: block; font-size: 15px; font-weight: 700; word-break: break-all; }

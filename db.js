@@ -22,7 +22,7 @@
 
   var TABLE = (global.PICKLE_HQ_CONFIG && global.PICKLE_HQ_CONFIG.table) || 'pickle_items';
   var SUPABASE_SDK = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js';
-  var POLL_MS = 15000;
+  var POLL_MS = 4000;
 
   /* ───────────────────────────── 공통 도우미 ───────────────────────────── */
 
@@ -88,6 +88,7 @@
   function createSupabaseStore(room, cfg) {
     var base = String(cfg.url || '').replace(/\/+$/, '') + '/rest/v1/' + TABLE;
     var key = String(cfg.anonKey || '');
+    var roomKey = cfg && cfg.roomKey ? String(cfg.roomKey) : '';
     var items = {};
     var pending = {};      // 아직 서버에 안 닿은 id (낙관적 반영 보호)
     var handlers = {};
@@ -98,13 +99,16 @@
     var realtimeOn = false;
     var subStatus = null;
     var pendingPresence = null;
+    var lastSig = null;
 
     function headers(extra) {
-      return Object.assign({
+      var h = {
         apikey: key,
         Authorization: 'Bearer ' + key,
         'Content-Type': 'application/json'
-      }, extra || {});
+      };
+      if (roomKey) h['x-room-key'] = roomKey;
+      return Object.assign(h, extra || {});
     }
 
     function status(next) {
@@ -135,8 +139,12 @@
         }
         return res.json();
       }).then(function (rows) {
+        var list = Array.isArray(rows) ? rows : [];
+        var sig = list.map(function (r) { return (r && r.id) + '@' + ((r && r.updated_at) || ''); }).sort().join('|');
+        if (sig === lastSig) return items;
+        lastSig = sig;
         var next = {};
-        (Array.isArray(rows) ? rows : []).forEach(function (row) {
+        list.forEach(function (row) {
           if (!row || !row.id) return;
           if (pending[row.id]) return;
           next[row.id] = rowToItem(row);
@@ -152,15 +160,19 @@
 
     function start(h) {
       handlers = h || {};
+      lastSig = null;
       status({ state: 'connecting', mode: 'supabase', detail: hostOf(cfg.url) });
       return fetchAll().then(function () {
         status({ state: 'connected', mode: 'supabase', detail: hostOf(cfg.url), realtime: false });
+        // Realtime postgres_changes 는 x-room-key 헤더를 싣지 못해 RLS 를 통과하지 못한다.
+        // 그래서 4초마다 REST 로 다시 읽어 동기화한다. (Realtime 채널은 presence 용으로 유지)
+        startPolling();
         return loadSdk().then(bindRealtime).catch(function () {
           status({
             state: 'polling',
             mode: 'supabase',
             detail: hostOf(cfg.url),
-            message: '실시간 채널 대신 15초마다 새로 고칩니다.'
+            message: '실시간 채널 없이 4초마다 새로 고칩니다.'
           });
         });
       }).catch(function (err) {
@@ -219,7 +231,6 @@
           subStatus = s;
           if (s === 'SUBSCRIBED') {
             realtimeOn = true;
-            stopPolling();
             status({ state: 'connected', mode: 'supabase', detail: hostOf(cfg.url), realtime: true });
             if (pendingPresence) {
               try { channel.track(pendingPresence); } catch (e) { /* noop */ }
@@ -232,7 +243,7 @@
               state: 'polling',
               mode: 'supabase',
               detail: hostOf(cfg.url),
-              message: '실시간 연결이 끊겨 15초마다 새로 고칩니다.'
+              message: '실시간 연결이 끊겼지만 4초마다 새로 고쳐요.'
             });
             startPolling();
           }
@@ -250,6 +261,7 @@
     function startPolling() {
       if (pollTimer || stopped) return;
       pollTimer = setInterval(function () {
+        if (global.document && global.document.visibilityState === 'hidden') return;
         fetchAll().catch(function () { /* 조용히 */ });
       }, POLL_MS);
     }
@@ -299,17 +311,20 @@
 
     function remove(id) {
       if (items[id]) delete items[id];
+      pending[id] = true;
       emit();
       return fetch(base + '?id=eq.' + encodeURIComponent(id) + '&' + roomQuery(), {
         method: 'DELETE',
         headers: headers({ Prefer: 'return=minimal' })
       }).then(function (res) {
+        delete pending[id];
         if (!res.ok) {
           return res.text().then(function (t) {
             throw new Error('삭제 실패 (' + res.status + ') ' + t.slice(0, 180));
           });
         }
       }).catch(function (err) {
+        delete pending[id];
         fetchAll().catch(function () {});
         throw err;
       });
@@ -417,13 +432,45 @@
     var useLocal = opts && opts.local;
     var sb = cfg && cfg.supabase;
     if (useLocal || !sb || !sb.url || !sb.anonKey) return createLocalStore(room);
-    return createSupabaseStore(room, sb);
+    return createSupabaseStore(room, Object.assign({}, sb, { roomKey: (opts && opts.roomKey) || '' }));
+  }
+
+  /* ───────────────────────────── 방 키 RPC ───────────────────────────── */
+
+  function rpc(cfg, name, body, key) {
+    var url = String(cfg.url || '').replace(/\/+$/, '') + '/rest/v1/rpc/' + name;
+    var h = {
+      apikey: cfg.anonKey,
+      Authorization: 'Bearer ' + cfg.anonKey,
+      'Content-Type': 'application/json'
+    };
+    if (key) h['x-room-key'] = key;
+    return fetch(url, { method: 'POST', headers: h, body: JSON.stringify(body || {}) }).then(function (res) {
+      if (!res.ok) {
+        return res.text().then(function (t) { throw new Error('RPC 실패 (' + res.status + ') ' + t.slice(0, 140)); });
+      }
+      return res.json();
+    });
+  }
+
+  function checkRoomKey(room, cfg, key) {
+    var sb = cfg && cfg.supabase;
+    if (!sb || !sb.url || !sb.anonKey) return Promise.reject(new Error('Supabase 설정이 없어요.'));
+    return rpc(sb, 'has_room_access', { target_room: room }, String(key || '')).then(function (v) { return v === true; });
+  }
+
+  function registerRoomKey(room, cfg, key) {
+    var sb = cfg && cfg.supabase;
+    if (!sb || !sb.url || !sb.anonKey) return Promise.reject(new Error('Supabase 설정이 없어요.'));
+    return rpc(sb, 'register_room_key', { target_room: room, new_key: String(key || '') }).then(function (v) { return v === true; });
   }
 
   global.PickleHQStore = {
     create: createStore,
     sanitizeRoom: sanitizeRoom,
     uid: uid,
+    checkRoomKey: checkRoomKey,
+    registerRoomKey: registerRoomKey,
     table: TABLE
   };
 })(window);

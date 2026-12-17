@@ -10,6 +10,30 @@
   var LOCAL = params.get('local') === '1';
   var room = window.PickleHQStore.sanitizeRoom(params.get('room') || CFG.defaultRoom || 'hq-main') || 'hq-main';
 
+  /* ── 방 키(x-room-key) ──────────────────────────────────────
+   * 방 키는 공개 저장소(config.js)에 없다. ?key=... 로 처음 전달하면
+   * 이 브라우저 localStorage 에 저장하고 주소에서 지운다. */
+  var KEY_PREFIX = 'pickle-hq:room-key:';
+  var urlKey = params.get('key') || '';
+  if (urlKey) {
+    try { localStorage.setItem(KEY_PREFIX + room, urlKey); } catch (e) { /* noop */ }
+    params.delete('key');
+    try {
+      var cleanQuery = params.toString();
+      history.replaceState(null, '', location.pathname + (cleanQuery ? '?' + cleanQuery : '') + location.hash);
+    } catch (e2) { /* noop */ }
+  }
+  function loadRoomKey(roomId) {
+    try { return localStorage.getItem(KEY_PREFIX + roomId) || ''; } catch (e) { return ''; }
+  }
+  function saveRoomKey(roomId, key) {
+    try { localStorage.setItem(KEY_PREFIX + roomId, key); } catch (e) { /* noop */ }
+  }
+  function clearRoomKey(roomId) {
+    try { localStorage.removeItem(KEY_PREFIX + roomId); } catch (e) { /* noop */ }
+  }
+  var ROOM_KEY = LOCAL ? '' : (urlKey || loadRoomKey(room));
+
   var KNOWN = CFG.knownPickles || ['뚠뚠', '카카'];
   var ROLES = CFG.roles || ['대장', '실행', '지원'];
   var MEMBER_STATUSES = CFG.memberStatuses || ['대기중', '작업중', '완료'];
@@ -560,7 +584,7 @@
 
   /* ─────────────────────────── 초기화 ─────────────────────────── */
 
-  var store = window.PickleHQStore.create(room, CFG, { local: LOCAL });
+  var store = null;
 
   function clientIdOf() {
     var key = 'pickle-hq:client';
@@ -863,14 +887,29 @@
     });
   }
 
-  function boot() {
-    state.me = loadMe();
-    bindEvents();
-    renderRoom();
-    renderMe();
-    renderSwatches();
-    renderAll();
+  function showKeyGate(message) {
+    var gate = $('keyGate');
+    if (!gate) return;
+    gate.hidden = false;
+    var err = $('keyGateError');
+    if (err) err.textContent = message || '';
+    var hint = $('keyGateRoomHint');
+    if (hint) hint.innerHTML = '방 코드: <code>' + esc(room) + '</code>';
+    setTimeout(function () {
+      var input = $('keyGateInput');
+      if (input) { try { input.focus(); } catch (e) { /* noop */ } }
+    }, 60);
+  }
 
+  function hideKeyGate() {
+    var gate = $('keyGate');
+    if (gate) gate.hidden = true;
+  }
+
+  function startStore() {
+    if (!store) {
+      store = window.PickleHQStore.create(room, CFG, { local: LOCAL, roomKey: ROOM_KEY });
+    }
     store.start({ onItems: onItems, onStatus: onStatus, onPresence: onPresence })
       .then(function () {
         if (state.me) {
@@ -882,19 +921,118 @@
         }
       })
       .catch(function () { /* 상태는 배지로 안내 */ });
+  }
+
+  function submitKeyGate(ev) {
+    if (ev) ev.preventDefault();
+    var input = $('keyGateInput');
+    var key = input ? input.value.trim() : '';
+    var errEl = $('keyGateError');
+    if (!key) { if (errEl) errEl.textContent = '방 키를 입력해 주세요.'; return; }
+    var btn = $('keyGateSubmit');
+    if (btn) { btn.disabled = true; btn.textContent = '확인 중…'; }
+    window.PickleHQStore.checkRoomKey(room, CFG, key).then(function (ok) {
+      if (btn) { btn.disabled = false; btn.textContent = '확인하고 들어가기'; }
+      if (!ok) {
+        if (errEl) errEl.textContent = '방 키가 맞지 않아요. 다시 확인해 주세요.';
+        return;
+      }
+      ROOM_KEY = key;
+      saveRoomKey(room, key);
+      if (input) input.value = '';
+      hideKeyGate();
+      startStore();
+    }).catch(function (err) {
+      if (btn) { btn.disabled = false; btn.textContent = '확인하고 들어가기'; }
+      if (errEl) errEl.textContent = err && err.message ? err.message : '방 키를 확인하지 못했어요.';
+    });
+  }
+
+  function createKeyForRoom() {
+    var errEl = $('keyGateError');
+    if (errEl) errEl.textContent = '';
+    var alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+    var buf = new Uint8Array(24);
+    (window.crypto || window.msCrypto).getRandomValues(buf);
+    var key = '';
+    for (var i = 0; i < buf.length; i++) key += alphabet.charAt(buf[i] % alphabet.length);
+    window.PickleHQStore.registerRoomKey(room, CFG, key).then(function (ok) {
+      if (!ok) {
+        if (errEl) errEl.textContent = '이 방에는 이미 방 키가 있어요. 방 키를 입력해 주세요.';
+        return;
+      }
+      var box = $('keyGateNewBox');
+      var code = $('keyGateNewKey');
+      var enter = $('keyGateEnter');
+      if (code) code.textContent = key;
+      if (enter) enter.dataset.key = key;
+      if (box) box.hidden = false;
+    }).catch(function (err) {
+      if (errEl) errEl.textContent = err && err.message ? err.message : '방 키를 만들지 못했어요.';
+    });
+  }
+
+  function bindKeyGate() {
+    var form = $('keyGateForm');
+    if (form) form.addEventListener('submit', submitKeyGate);
+    var createBtn = $('keyGateNewRoom');
+    if (createBtn) createBtn.addEventListener('click', createKeyForRoom);
+    var copyBtn = $('keyGateCopy');
+    if (copyBtn) copyBtn.addEventListener('click', function () {
+      var code = $('keyGateNewKey');
+      copyText(code ? code.textContent || '' : '').then(function () { toast('방 키를 복사했어요.'); });
+    });
+    var enterBtn = $('keyGateEnter');
+    if (enterBtn) enterBtn.addEventListener('click', function () {
+      var key = enterBtn.dataset.key || '';
+      if (!key) return;
+      ROOM_KEY = key;
+      saveRoomKey(room, key);
+      hideKeyGate();
+      startStore();
+    });
+  }
+
+  function boot() {
+    state.me = loadMe();
+    bindEvents();
+    bindKeyGate();
+    renderRoom();
+    renderMe();
+    renderSwatches();
+    renderAll();
+
+    if (!LOCAL && !ROOM_KEY) {
+      showKeyGate('');
+    } else if (!LOCAL && ROOM_KEY) {
+      // 저장된 방 키가 아직(또는 여전히) 맞는지 먼저 확인한다.
+      window.PickleHQStore.checkRoomKey(room, CFG, ROOM_KEY).then(function (ok) {
+        if (ok) { startStore(); return; }
+        clearRoomKey(room);
+        ROOM_KEY = '';
+        showKeyGate('저장된 방 키가 맞지 않아요. 방 키를 다시 입력해 주세요.');
+      }).catch(function () {
+        startStore();
+      });
+    } else {
+      startStore();
+    }
 
     // 탭이 다시 보이면 놓친 변경을 한 번 당겨 옵니다.
     document.addEventListener('visibilitychange', function () {
-      if (document.visibilityState === 'visible' && store.refresh) {
+      if (document.visibilityState === 'visible' && store && store.refresh) {
         store.refresh().catch(function () { /* noop */ });
         if (state.me) store.track({ clientId: state.me.clientId, name: state.me.name, role: state.me.role });
       }
     });
 
-    window.addEventListener('beforeunload', function () { store.stop(); });
+    window.addEventListener('beforeunload', function () { if (store) store.stop(); });
   }
 
-  if (params.get('debug') === '1') window.__pickleHQ = { state: state, store: store, room: room };
+  if (params.get('debug') === '1') {
+    window.__pickleHQ = { state: state, room: room };
+    Object.defineProperty(window.__pickleHQ, 'store', { get: function () { return store; } });
+  }
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', boot);
